@@ -1,0 +1,61 @@
+# ===== Secrets / local config =====
+.env
+.env.local
+.env.*.local
+.claude/
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# ===== Virtual environments =====
+venv/
+.venv/
+env/
+ENV/
+
+# ===== Distribution / build =====
+build/
+dist/
+*.egg-info/
+*.egg
+wheels/
+.installed.cfg
+
+# ===== Tooling caches =====
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# ===== Logs and runtime state =====
+logs/
+*.log
+*.log.*
+
+# ===== Trading state / persisted data =====
+data/
+*.pkl
+*.h5
+*.pt
+*.pth
+*.joblib
+
+# ===== IDE / editor =====
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+desktop.ini

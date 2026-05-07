@@ -1,0 +1,228 @@
+# ================================================================
+# HyperQuant — Hyperliquid Perpetual Futures Trading Bot
+# TESTNET CONFIG — Tuned for ~$2000 account
+# ================================================================
+# Rate limit strategy:
+#   WebSocket: allMids + l2Book (zero REST cost for tickers/orderbooks)
+#   REST: 6 symbols × 2 TFs = 12 OHLCV + 2 account calls = ~14/cycle
+#   Total: ~3 REST calls/min — well under 1200/min limit
+# ================================================================
+
+general:
+  bot_name: "HyperQuant"
+  mode: "live"          # paper | live | backtest
+  network: "testnet"    # testnet | mainnet
+  log_level: "INFO"
+  timezone: "UTC"
+
+exchange:
+  mainnet_url: "https://api.hyperliquid.xyz"
+  testnet_url: "https://api.hyperliquid-testnet.xyz"
+  mainnet_ws: "wss://api.hyperliquid.xyz/ws"
+  testnet_ws: "wss://api.hyperliquid-testnet.xyz/ws"
+  use_ccxt: true
+  # Rate Limit Settings — conservative self-limit
+  rate_limit_ms: 500
+  max_retries: 5
+  retry_delay_ms: 2000
+  requests_per_minute: 100
+
+# ─── WebSocket Settings ────────────────────────────────────────
+websocket:
+  enabled: true
+  orderbook_depth: 10
+  reconnect_delay_seconds: 5
+  max_reconnect_attempts: 50
+
+# ─── Symbols ───────────────────────────────────────────────────
+# 6 most liquid pairs — fewer = fewer API calls = more reliable
+symbols:
+  active:
+    - "BTC/USDC:USDC"
+    - "ETH/USDC:USDC"
+    - "SOL/USDC:USDC"
+    - "DOGE/USDC:USDC"
+    - "SUI/USDC:USDC"
+    - "AVAX/USDC:USDC"
+  watchlist: []
+
+# ─── Timeframes ────────────────────────────────────────────────
+timeframes:
+  primary: "5m"       # Fetched every cycle (~5 min)
+  higher: "1h"        # Fetched every 12 cycles (~1 hour)
+
+# ─── Smart Caching ─────────────────────────────────────────────
+caching:
+  ohlcv_primary_every_cycles: 1
+  ohlcv_higher_every_cycles: 12
+  funding_cache_seconds: 300
+  ticker_cache_seconds: 10
+  orderbook_cache_seconds: 5
+
+# ─── Strategies ─────────────────────────────────────────────────
+strategies:
+  active_strategy: "master"
+
+  trend_following:
+    enabled: true
+    weight: 0.40
+    hma_period: 14
+    ema_fast: 8
+    ema_slow: 21
+    adx_period: 14
+    adx_threshold: 20        # Raised from 15 — need stronger trend confirmation
+    volume_sma_period: 20
+    volume_threshold: 0.8
+    funding_threshold: 0.0005
+    timeframes: ["5m", "1h"]
+
+  mean_reversion:
+    enabled: true
+    weight: 0.35
+    bb_period: 20
+    bb_std: 2.0               # Widened from 1.7 — fewer but higher quality signals
+    rsi_period: 14
+    rsi_oversold: 35           # More extreme — from 40
+    rsi_overbought: 65         # More extreme — from 60
+    orderbook_imbalance_threshold: 0.3   # Lowered from 0.4 — easier to trigger
+    funding_arb_threshold: 0.0008
+    timeframes: ["5m"]
+    max_holding_period_minutes: 90
+
+  momentum_breakout:
+    enabled: true
+    weight: 0.35
+    supertrend_period: 10
+    supertrend_multiplier: 2.2
+    ichimoku_tenkan: 9
+    ichimoku_kijun: 26
+    ichimoku_senkou_b: 52
+    regime_model: "simple"
+    timeframes: ["5m", "1h"]
+
+# ─── RISK MANAGEMENT ───────────────────────────────────────────
+# With ~$2000 balance: 1% risk = $20 per trade
+# At 7x leverage with 2 ATR stop = $200-600 notional per trade
+risk:
+  max_risk_per_trade_pct: 1.0
+  max_risk_per_trade_pct_high: 1.5
+
+  max_open_positions: 4        # Reduced from 6 — focus capital on fewer, better trades
+  max_correlation_exposure: 0.70
+  max_single_asset_exposure_pct: 30.0
+  max_total_exposure_pct: 200.0
+
+  drawdown:
+    daily_limit_pct: 5.0       # Tightened from 6%
+    weekly_limit_pct: 10.0     # Tightened from 12%
+    monthly_limit_pct: 20.0    # Tightened from 25%
+    pause_duration_hours: 4
+    risk_reduction_threshold_pct: 3.0
+    risk_reduction_factor: 0.5
+
+  stop_loss:
+    method: "atr"
+    atr_multiplier: 2.0
+    fixed_pct: 1.5
+    trailing_enabled: true
+    trailing_atr_multiplier: 1.5
+    breakeven_trigger_atr: 1.0
+    # MINIMUM SL distance as % of price — prevents noise-level stops
+    min_sl_pct: 0.4
+
+  take_profit:
+    enabled: true
+    # MINIMUM TP distance as % of price — ensures fees don't eat profit
+    # At 7x leverage: 0.5% price = 3.5% ROE. Fees = ~0.6% ROE.
+    # Net profit per TP1 hit: ~2.9% ROE minimum
+    min_tp_pct: 0.5
+    levels:
+      # TP1: Take 40% at 2.0 ATR — locks in solid profit early
+      - { pct: 40, atr_mult: 2.0 }
+      # TP2: Take 35% at 3.5 ATR — medium target
+      - { pct: 35, atr_mult: 3.5 }
+      # TP3: Let 25% ride to 5.0 ATR — big winner potential
+      - { pct: 25, atr_mult: 5.0 }
+
+  leverage:
+    default: 7
+    max: 15
+    per_asset:
+      BTC: 10
+      ETH: 10
+      SOL: 8
+      default: 7
+    dynamic_adjustment: true
+
+  liquidation:
+    min_buffer_multiplier: 1.5
+
+  circuit_breakers:
+    max_spread_pct: 0.5
+    min_liquidity_usd: 10000
+    max_funding_rate: 0.005
+    volatility_spike_multiplier: 4.0
+    oi_cap_buffer_pct: 5.0
+    consecutive_losses_limit: 4    # Reduced from 5 — stop faster on bad streak
+    max_oracle_mark_divergence_pct: 1.0
+
+  funding:
+    avoid_high_funding: true
+    funding_threshold: 0.0005
+    exploit_extreme_funding: true
+    extreme_funding_threshold: 0.001
+
+  fees:
+    taker: 0.00045
+    maker: 0.00015
+
+# ─── Execution ──────────────────────────────────────────────────
+execution:
+  order_type: "market"
+  limit_chase_enabled: false
+  limit_chase_max_ticks: 3
+  limit_timeout_seconds: 10
+  slippage_tolerance_pct: 0.15
+  reduce_only_on_close: true
+
+# ─── Backtesting ────────────────────────────────────────────────
+backtesting:
+  start_date: "2024-01-01"
+  end_date: "2025-12-31"
+  initial_capital: 2000
+  commission_rate: 0.00045
+  maker_fee: 0.00015
+  slippage_bps: 5
+  funding_interval_hours: 1
+  simulated_latency_ms: 50
+  walk_forward_windows: 5
+  monte_carlo_runs: 1000
+
+# ─── Telegram Alerts ───────────────────────────────────────────
+telegram:
+  enabled: true
+  token: "${TELEGRAM_TOKEN}"
+  chat_id: "${TELEGRAM_CHAT_ID}"
+  alert_on:
+    - "entry"
+    - "exit"
+    - "stop_loss"
+    - "take_profit"
+    - "trailing_stop_update"
+    - "breakeven"
+    - "drawdown_warning"
+    - "circuit_breaker"
+    - "error"
+    - "daily_summary"
+
+# ─── Dashboard ──────────────────────────────────────────────────
+dashboard:
+  enabled: false
+  host: "127.0.0.1"
+  port: 8501
+
+# ─── Logging ────────────────────────────────────────────────────
+logging:
+  file_rotation: "10MB"
+  max_files: 30
+  console_output: true
